@@ -37,7 +37,7 @@ BAM (long-read, aligned to human reference)
 1. **Human read filtering** — Unmapped reads are extracted from the input BAM (hg38-aligned) using samtools, then re-aligned to the T2T CHM13v2 reference with minimap2. Reads remaining unmapped after both steps are retained as candidate non-human reads.
 2. **Human read length distribution** — `samtools stats` is run on the original BAM to obtain the median human read length, used later for normalization.
 3. **Taxonomic classification** — Candidate reads are classified with KrakenUniq against the primary MicrobialDB database. If `use_suppl_db=true`, a supplemental viral+fungal database is run in parallel and the results are merged (primary DB has priority; duplicate read IDs are deduplicated).
-4. **BLAST validation** — KrakenUniq-classified microbial reads are aligned to NCBI nt using megaBLAST. The best hit per read (largest alignment coverage) is retained; only hits with coverage >0.5 are kept.
+4. **BLAST validation** — KrakenUniq-classified microbial reads are aligned to NCBI nt using megaBLAST. Each target is scored by the summed bit score of its non-overlapping alignments to the read, which reflects both identity and alignment length, and the best hit is the target with the highest score. Targets tied at that score are equivalent: their taxids are passed to `taxonkit lca`, so the read is assigned to their lowest common ancestor, and a read tied across genera has no genus and is removed by the genus filter. Taxids listed in `resources/taxid_synonyms.tsv` (reference records deposited under a placeholder name for a strain of a named species) are replaced before scores are compared. Only reads whose best target covers >0.5 of the read are kept. Before this rule (up to commit 99b83fb, kept on branch `legacy-evalue-coverage`), the best hit was the target with the lowest E-value and then the largest merged coverage, with remaining ties broken by BLAST output order.
 5. **ONT artifact filter** — Complete NB01–NB24 native-barcode constructs and common ONT adapter sequences are searched against both read orientations. Hits with E-value at most 10, alignment length of at least 12 bp, and identity of at least 90% are merged without double-counting; a call is removed when ONT technical sequence covers at least 40% of the full read. This single construct-dominance rule replaces the earlier adjusted-BLAST-coverage rule. Enable it only for ONT data with compatible, documented library chemistry; set `filter_ont_adapters=false` for Illumina, PacBio/HiFi, already adapter-trimmed data, or ONT data with unknown/incompatible chemistry.
 
    The bundled reference records the exact NB01–NB24 cores used by the GFM mock workflow, their complete LSK110/native-barcode constructs, and the Rapid, SQK-MAP006/short, and PCR adapter definitions from Porechop's adapter catalogue. Its SHA-256 is `2e512a246a28ebd30c5ca33644e6d9c2d56d7872af00ea73ef66e3384402e4c9`.
@@ -58,7 +58,7 @@ BAM (long-read, aligned to human reference)
 | HPC executor | LSF / SLURM | LSF / SLURM |
 | Parallelism | Automatic via channels | Checkpoint-based |
 
-Both implementations produce identical outputs.
+Both implementations produce identical outputs. (`snakemake_suppl_blast/` still selects the best hit with the earlier E-value/coverage rule; use `snakemake/` or `nextflow/`.)
 
 ## Running outside Mount Sinai
 

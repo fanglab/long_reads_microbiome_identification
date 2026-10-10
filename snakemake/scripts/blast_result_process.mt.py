@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+from pathlib import Path
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from itertools import islice
@@ -54,8 +55,27 @@ def merge_intervals(intervals):
     return total
 
 
+SYNONYM_FILE = Path(__file__).resolve().parent.parent / "resources/taxid_synonyms.tsv"
+
+
+def load_synonyms(path=SYNONYM_FILE):
+    """taxid -> replacement taxid for reference records filed under a placeholder name (resources/taxid_synonyms.tsv)."""
+    out = {}
+    if Path(path).exists():
+        for line in open(path):
+            if line.strip() and not line.startswith("#"):
+                f = line.rstrip("\n").split("\t")
+                out[f[0]] = f[1]
+    return out
+
+
+SYNONYMS = load_synonyms()
+
+
 def parse_blast_line(line):
+    # megablast -outfmt "6 qseqid sseqid evalue pident length qstart qend sstart send bitscore stitle staxids sscinames"
     f = line.rstrip("\n").split("\t")
+    f[11] = ";".join(SYNONYMS.get(t, t) for t in f[11].split(";"))
     return {
         "read_id": f[0],
         "target": f[1],
@@ -64,61 +84,55 @@ def parse_blast_line(line):
         "cover2": float(f[4]),
         "qstart": int(f[5]),
         "qend": int(f[6]),
+        "bitscore": float(f[9]),
         "taxon": f[11],
     }
 
 
+def target_score(hsps):
+    """Summed bitscore of the target's non-overlapping HSPs (best first), rounded to BLAST's printed precision."""
+    used, total = [], 0.0
+    for h in sorted(hsps, key=lambda h: -h["bitscore"]):
+        s, e = sorted((h["qstart"], h["qend"]))
+        if all(e < us or s > ue for us, ue in used):
+            used.append((s, e))
+            total += h["bitscore"]
+    return round(total, 1)
+
+
 def choose_best_target(read_hits):
-    best_target_name = read_hits[0]["target"]
-    best_target_taxon = read_hits[0]["taxon"]
+    """Best target = highest summed bitscore (2026-10-09).
 
-    min_score = min(h["score"] for h in read_hits)
-    df_best = [h for h in read_hits if h["score"] == min_score]
+    The bitscore reflects both sequence identity and alignment length. The previous rule (minimum e-value, then
+    the largest merged query coverage, then BLAST output order; commit 99b83fb, branch legacy-evalue-coverage)
+    could not rank long-read hits, whose e-values are all 0, and ignored identity, so a target covering a few more
+    bases at lower identity won. Targets with the same top score are equivalent; when they carry different taxids,
+    all of them are written to the taxid column, and the existing `taxonkit lca` step of annotate_blast_lengths
+    assigns the read to their lowest common ancestor (a read whose equivalent targets span genera then has no genus
+    and is removed by the g__unclass filter). The representative target is the first equivalent target in BLAST
+    output order.
+    """
+    by_target, order = defaultdict(list), []
+    for h in read_hits:
+        if h["target"] not in by_target:
+            order.append(h["target"])
+        by_target[h["target"]].append(h)
 
-    target_to_intervals = defaultdict(list)
-    target_to_taxa = defaultdict(list)
-    for h in df_best:
-        target_to_intervals[h["target"]].append((h["qstart"], h["qend"]))
-        if h["taxon"] not in target_to_taxa[h["target"]]:
-            target_to_taxa[h["target"]].append(h["taxon"])
-
-    target_lengths = {
-        target: merge_intervals(intervals)
-        for target, intervals in target_to_intervals.items()
-    }
-    max_len = max(target_lengths.values())
-    best_targets = [t for t in target_to_intervals if target_lengths[t] == max_len]
-
-    if len({h["target"] for h in df_best}) > 1:
-
-        if len(best_targets) > 1:
-            if best_target_name not in best_targets:
-                for h in read_hits:
-                    if h["target"] in best_targets:
-                        best_target_name = h["target"]
-                        best_target_taxon = h["taxon"]
-                        break
-        else:
-            if best_targets[0] != best_target_name:
-                best_target_name = best_targets[0]
-                for h in read_hits:
-                    if h["target"] == best_target_name:
-                        best_target_taxon = h["taxon"]
-                        break
-
-    hit_ranges = [
-        (h["qstart"], h["qend"])
-        for h in read_hits
-        if h["target"] == best_target_name
-    ]
-    hit_len_combine = merge_intervals(hit_ranges)
+    scores = {t: target_score(hs) for t, hs in by_target.items()}
+    top = max(scores.values())
+    best_targets = [t for t in order if scores[t] == top]
+    best_target_name = best_targets[0]
 
     equivalent_taxa = []
     for target in best_targets:
-        for taxon_field in target_to_taxa[target]:
-            for taxon in taxon_field.split(";"):
+        for h in by_target[target]:
+            for taxon in h["taxon"].split(";"):
                 if taxon and taxon not in equivalent_taxa:
                     equivalent_taxa.append(taxon)
+    best_target_taxon = ";".join(equivalent_taxa)
+
+    hit_len_combine = merge_intervals(
+        [(h["qstart"], h["qend"]) for h in by_target[best_target_name]])
 
     legacy = [read_hits[0]["read_id"], best_target_name,
               best_target_taxon, hit_len_combine]

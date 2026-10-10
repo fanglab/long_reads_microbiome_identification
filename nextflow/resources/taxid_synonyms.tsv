@@ -1,0 +1,5 @@
+# taxid	replacement_taxid	reason (2026-10-09)
+# Reference genomes deposited under a placeholder name for a strain that already belongs to a named species.
+# blast_result_process.mt.py replaces the taxid before best hits are compared, so a read tied between two
+# records of the same strain keeps its species.
+3153753	1596	CP157383 "Lactobacillus sp. JCM 1131" is the Lactobacillus gasseri type strain (JCM 1131 = ATCC 33323)
