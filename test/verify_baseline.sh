@@ -4,7 +4,7 @@
 #
 # Compare a completed test run against the recorded baseline in test/expected/.
 #
-#   bash test/verify_baseline.sh <run_dir>/CO4_T1
+#   bash test/verify_baseline.sh <run_dir>/<sample>
 #
 # Confirms the pipeline produced the RIGHT answer, not merely that it finished.
 # Only order-stable summary outputs are compared: raw BLAST and the chunked
@@ -19,8 +19,9 @@ set -uo pipefail
 
 DIR="${1:-}"
 if [[ -z "$DIR" || ! -d "$DIR" ]]; then
-    echo "usage: bash test/verify_baseline.sh <run_dir>/CO4_T1" >&2; exit 2
+    echo "usage: bash test/verify_baseline.sh <run_dir>/<sample>" >&2; exit 2
 fi
+SAMPLE=$(basename "$DIR")
 EXPECTED="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/expected"
 
 PASS=0; FAIL=0
@@ -34,7 +35,7 @@ echo
 echo "Summary outputs"
 for f in median_l_adj.txt human_median_length.tsv microbiome.sum_by_length_per_genus.txt \
          blast.ont_adapter_filter.audit.tsv blast.ont_adapter_filtered_out.txt; do
-    got="$DIR/CO4_T1.$f"; want="$EXPECTED/CO4_T1.$f"
+    got="$DIR/$SAMPLE.$f"; want="$EXPECTED/$SAMPLE.$f"
     if [[ ! -f "$got" ]]; then bad "$f: not produced by the run"
     elif diff -q "$want" "$got" >/dev/null 2>&1; then ok "$f"
     else
@@ -52,7 +53,7 @@ while IFS=$'\t' read -r name want; do
     case "$name" in
         *.gz)    got=$(zcat "$f" | grep -c '^>') ;;
         *.fasta) got=$(grep -c '^>' "$f") ;;
-        *)       got=$(wc -l < "$f") ;;
+        *)       got=$(wc -l < "$f" | tr -d "[:space:]") ;;
     esac
     [[ "$got" == "$want" ]] && ok "$name: $got" || bad "$name: got $got, expected $want"
 done < "$EXPECTED/record_counts.tsv"
