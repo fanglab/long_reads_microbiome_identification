@@ -1,5 +1,4 @@
 #!/bin/bash
-#BSUB -P acc_schzrnas
 #BSUB -q premium
 #BSUB -n 8
 #BSUB -R "rusage[mem=64000] span[hosts=1]"
@@ -25,7 +24,7 @@
 #             minimum contig length = 5,000 bp (PathSeq standard)
 #
 # Usage:
-#   bsub < db/build_supplemental_db_v2.sh
+#   SUPDB=/path/to/kuniq_supplemental_vf_db_v2 bsub [-P <account>] < db/build_supplemental_db_v2.sh
 #
 # NOTE: Run on an empty SUPDB directory. Downloads are resumable — existing
 # files are skipped unless --force is passed to krakenuniq-download.
@@ -38,7 +37,7 @@ require_tools python
 
 
 # ── Configuration ─────────────────────────────────────────────────────────────
-SUPDB="/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_supplemental_vf_db_v2"
+SUPDB="${SUPDB:?set SUPDB to the output database directory}"
 THREADS=8
 MIN_CONTIG_FUNGI=5000
 

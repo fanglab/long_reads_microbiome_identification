@@ -1,6 +1,5 @@
 #!/bin/bash
 #BSUB -J create_test_bam
-#BSUB -P acc_schzrnas
 #BSUB -q express
 #BSUB -n 4
 #BSUB -R span[hosts=1]
@@ -13,9 +12,11 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/hpc_modules.sh"
 load_tool samtools samtools/1.21
 require_tools samtools
 
-BAM=/sc/arion/projects/schzrnas/zhangy40/intratumor_bacteria/snakemake/CO4_T1.bam
-MICROBIOME=/sc/arion/projects/schzrnas/zhangy40/intratumor_bacteria/snakemake/CO4_T1.blast.microbiome.txt
-OUTDIR=/sc/arion/projects/schzrnas/zhangy40/scripts/long_reads_microbiome_identification/long_reads_microbiome_identification/test
+# Usage: create_test_bam.sh <CO4_T1.bam> <CO4_T1.blast.microbiome.txt> [outdir]
+# (the full-sample BAM and its pipeline output, which are not distributed)
+BAM="${1:?usage: create_test_bam.sh <sample.bam> <sample.blast.microbiome.txt> [outdir]}"
+MICROBIOME="${2:?usage: create_test_bam.sh <sample.bam> <sample.blast.microbiome.txt> [outdir]}"
+OUTDIR="${3:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 THREADS=4
 
 mkdir -p $OUTDIR/tmp

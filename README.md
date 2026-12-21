@@ -2,9 +2,8 @@
 
 A pipeline for detecting genuine microbiome signals in low-biomass tissues using long-read sequencing (ONT/PacBio). Available in both **Nextflow** and **Snakemake** implementations.
 
-> **Running this on a Mount Sinai account that isn't `zhangy40`?** Start with
-> [HANDOVER.md](HANDOVER.md), then run `bash check_env.sh` to verify you can
-> actually read every database and tool before submitting any jobs.
+> Before submitting any jobs, run `bash check_env.sh -c <your_config.yaml>` to
+> verify you can read every database and tool.
 
 ## Background
 
@@ -60,7 +59,7 @@ BAM (long-read, aligned to human reference)
 
 Both implementations produce identical outputs. (`snakemake_suppl_blast/` still selects the best hit with the earlier E-value/coverage rule; use `snakemake/` or `nextflow/`.)
 
-## Running outside Mount Sinai
+## Running on your own system
 
 The pipeline was developed on an LSF cluster with environment modules, but
 neither is required.
@@ -77,7 +76,7 @@ directives; scheduler-specific syntax lives only in the profiles.
 
 ```bash
 # Nextflow
-nextflow run main.nf -profile lsf      # LSF (Minerva)
+nextflow run main.nf -profile lsf      # LSF
 nextflow run main.nf -profile slurm    # SLURM  — set SLURM_PARTITION / SLURM_ACCOUNT
 nextflow run main.nf -profile local    # single machine
 
@@ -89,14 +88,17 @@ bash snakemake/run_snakemake.sh <run_dir> --cluster-cmd 'sbatch -p {cluster.queu
 
 > **Changed default:** Nextflow used to submit to LSF even with no `-profile`.
 > The executor now comes from the profile, so `-profile lsf` is required on
-> Minerva; with no profile Nextflow runs locally.
+> LSF clusters; with no profile Nextflow runs locally.
 
 The SLURM profile is **untested** — no SLURM system was available to validate it.
 Treat it as a starting point and check the generated `.command.run`.
 
 **Configuration.** Copy `snakemake/config.template.yaml`, fill in the database
 paths, and pass it with `--configfile`. Required values are validated at startup
-and all missing ones are reported together.
+and all missing ones are reported together. Database paths can also be given as
+environment variables (`PIPELINE_KRAKEN_DB`, `PIPELINE_KRAKEN_DB_SUPPL`,
+`PIPELINE_BLASTDB`, `PIPELINE_TAXONKIT_DB`, `PIPELINE_T2T_REF`), which take
+precedence; `PIPELINE_ENV_BIN` / `PIPELINE_TOOLS`, if set, are prepended to `PATH`.
 
 **Hardware.** KrakenUniq memory-maps the whole database: the primary MicrobialDB
 step requests **180 GB RAM**. This is the main hardware barrier to running the
@@ -134,9 +136,8 @@ pipeline; the supplemental DB step needs 60 GB and everything else ≤30 GB.
 | NCBI nt (BLAST) | 534 GB (179 volumes, 2024-08-31) | `update_blastdb.pl nt` |
 | T2T CHM13v2 minimap2 index | 7.1 GB (`.mmi`) | 28 GB for the full reference directory |
 
-Sizes above are measured from the Mount Sinai installation, not estimates. Total
-is **~1.2 TB**, which is why these are shared in place rather than copied — see
-[HANDOVER.md](HANDOVER.md).
+Sizes above are measured from an existing installation, not estimates. Total
+is **~1.2 TB**.
 
 #### Building the supplemental database
 
@@ -310,7 +311,6 @@ Per sample:
 ```
 long_reads_microbiome_identification/
 ├── README.md
-├── HANDOVER.md                       # running this without the original account
 ├── check_env.sh                      # preflight: is every DB/tool readable by you?
 ├── lib/
 │   └── hpc_modules.sh                # conditional `module load` (no-op off Lmod)
@@ -346,7 +346,7 @@ long_reads_microbiome_identification/
 │       └── blast_result_process.mt.py
 └── snakemake/
     ├── snakefile
-    ├── config.yaml                    # Minerva paths
+    ├── config.yaml                    # site-specific paths
     ├── config.template.yaml           # start here at any other site
     ├── run_snakemake.sh
     ├── rules/

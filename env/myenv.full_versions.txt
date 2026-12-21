@@ -1,4 +1,4 @@
-# packages in environment at /sc/arion/projects/schzrnas/zhangy40/softwares/conda/env/myenv:
+# packages in environment myenv:
 #
 # Name                           Version          Build                 Channel
 _libgcc_mutex                    0.1              conda_forge           conda-forge

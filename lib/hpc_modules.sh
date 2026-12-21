@@ -2,7 +2,7 @@
 ###############################################################################
 # hpc_modules.sh — portable tool loading.
 #
-# The pipeline was developed on an Lmod cluster (Mount Sinai Minerva) where
+# The pipeline was developed on an Lmod HPC cluster where
 # `module load samtools/1.21` is how tools become available. Those calls used to
 # be unconditional, which meant every compute job failed immediately under
 # `set -euo pipefail` on any system without Lmod — a container, a laptop, a

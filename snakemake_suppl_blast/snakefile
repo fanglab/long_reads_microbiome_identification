@@ -5,9 +5,9 @@ import os
 
 # Activate conda environment on every compute node before running shell commands
 # NOTE: this directory is an OLDER variant, kept for reference. The maintained
-# entry points are ../snakemake/ and ../nextflow/ — use those. Paths here were
-# repointed off /hpc/users/zhangy40 (mode 0700) so they at least resolve.
-shell.prefix("module load anaconda3 seqkit >/dev/null 2>&1 || true && export PATH=/sc/arion/projects/schzrnas/zhangy40/softwares/conda/env/myenv/bin:/sc/arion/projects/schzrnas/zhangy40/softwares:$PATH && ")
+# entry points are ../snakemake/ and ../nextflow/ — use those.
+_PATH_PREFIX = "".join(p + ":" for p in (os.environ.get("PIPELINE_ENV_BIN", ""), os.environ.get("PIPELINE_TOOLS", "")) if p)
+shell.prefix(f"module load anaconda3 seqkit >/dev/null 2>&1 || true && export PATH={_PATH_PREFIX}$PATH && ")
 
 os.makedirs("logs", exist_ok=True)
 

@@ -20,6 +20,17 @@ include { MEDIAN_LENGTH_ADJ }       from './modules/median_length_adj'
 // ── Workflow ──────────────────────────────────────────────────────────────
 workflow {
 
+    // Fail fast if a required database/reference path was not supplied,
+    // instead of inside a job that has already waited in the queue.
+    def required = ['kraken_db', 'blastdb', 'taxonkit_data_dir']
+    if (params.resume_from_fasta.toString().toLowerCase() != 'true') required << 't2t_ref'
+    if (params.use_suppl_db.toString().toLowerCase() != 'false') required << 'kraken_db_suppl'
+    def missing = required.findAll { !params[it] }
+    if (missing) {
+        error "Missing required parameter(s): ${missing.collect { '--' + it }.join(', ')}. " +
+              "Set them on the command line, in a -c site.config, or via the PIPELINE_* environment variables."
+    }
+
     // Build sample list when explicitly provided.
     // Handles both a config list (["A1","A2"]) and a CLI comma-separated
     // string (--samples A1,A2,A3) by tokenising on commas when needed.

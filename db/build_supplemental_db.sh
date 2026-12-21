@@ -1,5 +1,4 @@
 #!/bin/bash
-#BSUB -P acc_schzrnas
 #BSUB -q premium
 #BSUB -n 8
 #BSUB -R "rusage[mem=64000] span[hosts=1]"
@@ -38,10 +37,10 @@ require_tools python
 
 
 # ── Configuration ─────────────────────────────────────────────────────────────
-SUPDB="/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_supplemental_vf_db"
+SUPDB="${SUPDB:?set SUPDB to the output database directory}"
 THREADS=8
 MIN_CONTIG_FUNGI=5000       # bp; PathSeq standard for non-viral contigs
-WORK_DIR="/sc/arion/scratch/zhangy40/suppl_db_build"
+WORK_DIR="${WORK_DIR:-${TMPDIR:-/tmp}/suppl_db_build}"
 LOG_PREFIX="[$(date '+%Y-%m-%d %H:%M:%S')]"
 
 # ── Environment ───────────────────────────────────────────────────────────────

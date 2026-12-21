@@ -24,9 +24,9 @@
 #                         (overrides config t2t_ref). For MOUSE data this is
 #                         GRCm39; for HUMAN data leave unset to use CHM13 T2T.
 #   -j, --jobs N          max concurrent cluster jobs        (default: 80)
-#   -A, --account ACC     LSF project/account   (default: $LSF_ACCOUNT or acc_schzrnas)
-#                         Members of another lab MUST set this, e.g. acc_fangg03a,
-#                         or LSF rejects the job at submission.
+#   -A, --account ACC     LSF project/account   (default: $LSF_ACCOUNT; if
+#                         neither is set, bsub is called without -P). Set it if
+#                         your site requires one, or LSF rejects the job.
 #   -l, --local           run on this machine instead of submitting to a
 #                         scheduler (use --cores N via --extra). Needed off-LSF.
 #       --cluster-cmd C   submit command template, overriding the LSF default.
@@ -38,11 +38,10 @@
 #   -h, --help            show this help
 #
 # Examples:
-#   # Mouse mock run (GRCm39 second pass), as used for batch1:
-#   bash run_snakemake.sh \
-#     /sc/arion/projects/schzrnas/zhangy40/intratumor_bacteria/data/processed/datasets/\
-#inhouse_mouse/gfm_mouse_mock_spikein_batch1/ONT/long_read_microbiome_fresh_GRCm39 \
-#     -r /sc/arion/projects/schzrnas/zhangy40/ref/GRCm39/Mus_musculus.GRCm39.dna_sm.toplevel.fa.mmi
+#   # Mouse data (GRCm39 second pass):
+#   bash run_snakemake.sh /path/to/run_dir \
+#     -r /path/to/Mus_musculus.GRCm39.dna_sm.toplevel.fa.mmi \
+#     --extra "--configfile /path/to/config.mysite.yaml"
 #
 #   # Dry run first:
 #   bash run_snakemake.sh <run_dir> -r <ref.mmi> -n
@@ -59,27 +58,10 @@ usage() {
 # launcher itself (this script) needs snakemake on PATH too.
 module load anaconda3 seqkit >/dev/null 2>&1 || true
 
-# Resolve tool locations: env var wins, else first readable candidate.
-# schzrnas members get the canonical paths; everyone else falls through to the
-# fangg03a copy automatically.
-resolve_site_path() {
-    local var_name="$1"; shift
-    local override="${!var_name:-}"
-    if [[ -n "$override" ]]; then echo "$override"; return; fi
-    local c
-    for c in "$@"; do
-        if [[ -r "$c" && -x "$c" ]]; then echo "$c"; return; fi
-    done
-    echo "$1"
-}
-
-ENV_BIN="$(resolve_site_path PIPELINE_ENV_BIN \
-    /sc/arion/projects/schzrnas/zhangy40/softwares/conda/env/myenv/bin \
-    /sc/arion/projects/fangg03a/zhangy40/long_read_microbiome/env/myenv/bin)"
-TOOLS_DIR="$(resolve_site_path PIPELINE_TOOLS \
-    /sc/arion/projects/schzrnas/zhangy40/softwares \
-    /sc/arion/projects/fangg03a/zhangy40/long_read_microbiome/bin)"
-export PATH="$ENV_BIN:$TOOLS_DIR:$PATH"
+# Optional tool locations: if set, prepended to PATH (same as the snakefile).
+[[ -n "${PIPELINE_TOOLS:-}"   ]] && PATH="$PIPELINE_TOOLS:$PATH"
+[[ -n "${PIPELINE_ENV_BIN:-}" ]] && PATH="$PIPELINE_ENV_BIN:$PATH"
+export PATH
 
 # --- repo locations (this script lives in <repo>/snakemake/) ---------------
 REPO_SMK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,7 +71,7 @@ CLUSTERYAML="$REPO_SMK_DIR/cluster.yaml"
 
 # --- defaults --------------------------------------------------------------
 JOBS=80
-ACCOUNT="${LSF_ACCOUNT:-acc_schzrnas}"
+ACCOUNT="${LSF_ACCOUNT:-}"
 HOST_REF=""
 DRYRUN=""
 UNLOCK=0
@@ -140,7 +122,7 @@ CONFIG_OVERRIDES=("scriptsdir=$REPO_SMK_DIR/scripts")
 [[ -n "$HOST_REF" ]] && CONFIG_OVERRIDES+=("t2t_ref=$HOST_REF")
 
 # --- LSF submission command (placeholders filled per-rule from cluster.yaml) -
-# Default submit command is LSF (Minerva). Override with --cluster-cmd or
+# Default submit command is LSF. Override with --cluster-cmd or
 # $SNAKEMAKE_CLUSTER_CMD for another scheduler, or use --local for no scheduler.
 # NOTE: written as an if/else, NOT ${VAR:-default}. The template contains {...}
 # placeholders and parameter expansion ends at the first `}`, which silently
@@ -148,7 +130,7 @@ CONFIG_OVERRIDES=("scriptsdir=$REPO_SMK_DIR/scripts")
 if [[ -n "$CLUSTER_CMD_OVERRIDE" ]]; then
     CLUSTER_CMD="$CLUSTER_CMD_OVERRIDE"
 else
-    CLUSTER_CMD="bsub -P $ACCOUNT -q {cluster.queue} -n {threads} -W {cluster.time} {cluster.extra} -o {cluster.log} -e {cluster.log}"
+    CLUSTER_CMD="bsub ${ACCOUNT:+-P $ACCOUNT }-q {cluster.queue} -n {threads} -W {cluster.time} {cluster.extra} -o {cluster.log} -e {cluster.log}"
 fi
 
 echo "=========================================================="
@@ -158,7 +140,7 @@ echo " config    : $CONFIGFILE"
 if [[ "$LOCAL" -eq 1 ]]; then
     echo " execution : LOCAL (no scheduler; pass --extra \"--cores N\")"
 else
-    echo " cluster   : $CLUSTERYAML  (account=$ACCOUNT)"
+    echo " cluster   : $CLUSTERYAML  (account=${ACCOUNT:-<none>})"
     echo " submit    : $CLUSTER_CMD"
 fi
 echo " host ref  : ${HOST_REF:-<config default: CHM13 T2T>}"

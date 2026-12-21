@@ -1,14 +1,14 @@
 samples: []
 
 scriptsdir: "scripts"
-kraken_db: "/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_microbialdb_minus_kdb.20230808"
-kraken_db_suppl: "/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_supplemental_vf_db_v2"
+kraken_db: ""
+kraken_db_suppl: ""
 use_suppl_db: true   # set false to skip supplemental DB and run primary only
-blastdb: "/sc/arion/projects/schzrnas/zhangy40/softwares/blast_db/nt"
-t2t_ref: "/sc/arion/projects/schzrnas/zhangy40/ref/CHM13_T2T/chm13v2.0.mmi"
+blastdb: ""
+t2t_ref: ""
 
 lsf:
-  project: "acc_schzrnas"
+  project: ""
   queue_default: "premium"
   queue_express: "express"
 

@@ -1,4 +1,4 @@
-# Configuration template for sites other than Mount Sinai Minerva.
+# Configuration template: copy it and fill in the paths for your site.
 #
 #   cp config.template.yaml config.mysite.yaml
 #   # fill in the paths below

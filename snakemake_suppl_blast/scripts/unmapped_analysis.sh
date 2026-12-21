@@ -16,7 +16,7 @@ scriptsdir="scripts"
 
 sh $scriptsdir/get_unmapped.sh $sample $input_bam $thread
 
-t2t_ref="/sc/arion/projects/schzrnas/zhangy40/ref/CHM13_T2T/chm13v2.0.mmi"
+t2t_ref="${5:?usage: unmapped_analysis.sh <sample> <bam> <threads> <scriptsdir> <t2t_ref.mmi>}"
 unmapped_fq="$sample.unmapped.fq.gz"
 outprefix="$sample.unmapped.t2t"
 sh $scriptsdir/long_read.mm2.no_sort.sh $unmapped_fq $t2t_ref $outprefix $thread

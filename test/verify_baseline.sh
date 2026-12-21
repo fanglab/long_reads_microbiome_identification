@@ -10,7 +10,7 @@
 # Only order-stable summary outputs are compared: raw BLAST and the chunked
 # intermediates can legitimately differ by chunk count and thread count.
 #
-# Baseline recorded 2026-09-02 from pipeline commit ca6b823, on Minerva, with
+# Baseline recorded 2026-09-02 from pipeline commit ca6b823, on an LSF cluster, with
 # NCBI nt (2024-08-31) and KrakenUniq MicrobialDB (2023-08-08). Different
 # database versions WILL produce different results -- that is expected, not a
 # regression. See the note at the bottom.

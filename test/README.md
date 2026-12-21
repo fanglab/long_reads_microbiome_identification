@@ -1,7 +1,7 @@
 # Running the test dataset
 
 A smoke test that exercises all 13 pipeline rules on a small BAM. Run this once
-on a new account, before committing a real sample to the queue.
+on a new system, before committing a real sample to the queue.
 
 Contents of this directory:
 
@@ -21,36 +21,24 @@ calculated against. Read lengths of the unmapped set span 45–12,896 bp
 ## Before you start
 
 ```bash
-bash check_env.sh
+bash check_env.sh -c /path/to/config.mysite.yaml
 ```
 
-Expect `passed 23  warnings 0  failures 0`. If databases fail here, stop and fix
-that first — see [HANDOVER.md](../HANDOVER.md). Everything below assumes the
-preflight is green.
+Expect `failures 0`. If databases fail here, stop and fix that first.
+Everything below assumes the preflight is green.
 
 ## Run it
 
-Pick the repo location you have access to:
-
 ```bash
-# Fang lab (fangg03a) — self-contained mirror, no schzrnas access needed
-P=/sc/arion/projects/fangg03a/zhangy40/long_read_microbiome/pipeline
-
-# or, with schzrnas access — the canonical repo
-P=/sc/arion/projects/schzrnas/zhangy40/scripts/long_reads_microbiome_identification/long_reads_microbiome_identification
-```
-
-Then:
-
-```bash
-R=/sc/arion/scratch/$USER/pipeline_test_run
+P=/path/to/long_reads_microbiome_identification   # your clone of this repo
+R=/path/to/scratch/pipeline_test_run              # a scratch directory
 
 mkdir -p $R/CO4_T1
 cp $P/test/CO4_T1.test.bam     $R/CO4_T1/CO4_T1.bam
 cp $P/test/CO4_T1.test.bam.bai $R/CO4_T1/CO4_T1.bam.bai
 
-bash $P/snakemake/run_snakemake.sh $R -n  -A acc_fangg03a   # dry run: expect 13 rules
-bash $P/snakemake/run_snakemake.sh $R -j 20 -A acc_fangg03a # real run
+bash $P/snakemake/run_snakemake.sh $R -n  -A <lsf_account>   # dry run: expect 13 rules
+bash $P/snakemake/run_snakemake.sh $R -j 20 -A <lsf_account> # real run
 ```
 
 ## Four things that catch people out
@@ -61,17 +49,17 @@ land as `CO4_T1/CO4_T1.bam`. Copy it under its own name and the sample becomes
 `CO4_T1.test`, the expected `.bam` never matches, and Snakemake reports *nothing
 to do* rather than an error — the most confusing possible failure.
 
-**2. `-A` must match your LSF billing account.** The default is `acc_schzrnas`.
-Fang lab members need `-A acc_fangg03a` (or `export LSF_ACCOUNT=acc_fangg03a`).
-The Unix group and the LSF account are different things: `check_env.sh` will
-pass and then every `bsub` is rejected at submission.
+**2. On LSF, `-A` must match your billing account.** Pass `-A <lsf_account>`
+(or `export LSF_ACCOUNT=<lsf_account>`). The Unix group and the LSF account are
+different things: `check_env.sh` will pass and then every `bsub` is rejected at
+submission. With `--local` or a non-LSF `--cluster-cmd`, `-A` is ignored.
 
 **3. Run inside `tmux` or `screen`.** The launcher stays alive managing the DAG
 for the whole run; if your SSH session drops, the run dies. To recover:
 `bash $P/snakemake/run_snakemake.sh $R -u` unlocks the directory, then re-run.
 
 **4. Write to scratch, not into the pipeline directory.** Outputs go back into
-the run directory. Use `/sc/arion/scratch/$USER/...`.
+the run directory. Use a scratch filesystem.
 
 ## How long it takes
 
@@ -107,19 +95,10 @@ but that it produced the right answer.
 
 ---
 
-## WARNING: this BAM cannot be regenerated
+## Note: the test BAM is not in this repository
 
-`create_test_bam.sh` reads from
-`intratumor_bacteria/snakemake/CO4_T1.bam` and `CO4_T1.blast.microbiome.txt`.
-**That directory was deleted on 2026-08-07** and both source files are gone. The
-script is kept for provenance — it documents how the BAM was built — but it will
-not run.
+`CO4_T1.test.bam` (138 MB) exceeds GitHub's 100 MB file limit, so it is
+`.gitignore`d and does not ship with the public repository.
 
-`CO4_T1.test.bam` is therefore irreplaceable. Copies:
-
-- this repo (and the fangg03a mirror)
-- `onedrive:BACTERIA_IN_TUMOR/pipeline_test_data/` (verified by `rclone check`)
-
-It is `.gitignore`d (138 MB exceeds GitHub's 100 MB file limit), so it does not
-ship with the public repository. Do not delete it from any of the above without
-confirming another copy exists.
+`create_test_bam.sh` documents how the BAM was built from a full sample. Its
+source files are not distributed, so the script is kept for provenance.

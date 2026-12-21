@@ -113,15 +113,10 @@ captured viral header-level taxids. This ensures correct LCA assignment for all 
 
 ---
 
-## Current database path
-```
-/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_supplemental_vf_db_v2
-```
-
 ## Build script (recommended)
 
 ```bash
-bsub < db/build_supplemental_db_v2.sh
+SUPDB=/path/to/kuniq_supplemental_vf_db_v2 bsub [-P <account>] < db/build_supplemental_db_v2.sh
 ```
 
 Estimated resources: 64 GB RAM, 8 cores, ~4 h wall time.
@@ -137,8 +132,8 @@ as a replacement. Reads classified by either database are retained.
 
 ```groovy
 params {
-    kraken_db       = "/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_microbialdb_minus_kdb.20230808"
-    kraken_db_suppl = "/sc/arion/projects/schzrnas/zhangy40/softwares/kuniq_supplemental_vf_db_v2"
+    kraken_db       = "/path/to/kuniq_microbialdb_minus_kdb.20230808"
+    kraken_db_suppl = "/path/to/kuniq_supplemental_vf_db_v2"
     use_suppl_db    = true   // set false to skip
 }
 ```
