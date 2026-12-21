@@ -62,6 +62,11 @@ nextflow run nextflow/main.nf -profile local \
   --outdir "$PWD/results"
 ```
 
-Compare the three summaries under `results/demo/` with `test/expected/demo/`.
-A fresh classification can differ with database and taxonomy versions.
+Compare the outputs under `results/demo/` with `test/expected/demo/`:
+
+```bash
+bash test/verify_baseline.sh results/demo
+```
+
+It checks the three summaries and `demo.blast.microbiome.txt`. A fresh classification can differ with database and taxonomy versions.
 The small input does not reduce the database memory requirements.
