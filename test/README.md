@@ -1,9 +1,85 @@
-# Running the test dataset
+# Public example
+
+The two input files in [data/demo](data/demo) total about 59 KiB. Use them to
+resume after host filtering. The original BAM is private.
+
+* `demo.after_t2t.unmapped.fasta.gz` contains **25 bacterial reads** (118,473 bp)
+  with new identifiers. They come from the archived post-T2T FASTA and match
+  unmapped read IDs in the test BAM. The two versions have different base calls
+  and trimming, so the FASTA and the reference calls use the same archived version.
+  Each retained read has a bacterial BLAST alignment with at least 97% identity
+  covering all but at most one query base. This selected subset is for software
+  tests and cannot estimate classification sensitivity or sample composition.
+* `demo.bam.mapped_human_reads_only.stats.txt.gz` contains only the tab-separated
+  `RL`, length in bp and count columns from the test BAM's mapped-read
+  `samtools stats` output. Its 19,834 primary reads have a median length of
+  **6,301.5 bp**. It contains no human read sequences, identifiers or alignments.
+
+## Check the summary calculation without databases
+
+Run from the repository root with Python and pandas. This uses the supplied
+bacterial calls and the length histogram. It checks all three summary files.
+
+```bash
+(
+  set -eu
+  tmp=$(mktemp -d)
+  ref=test/expected/demo/demo
+  python snakemake/scripts/median_length_adj.py \
+    --sample demo \
+    --stats test/data/demo/demo.bam.mapped_human_reads_only.stats.txt.gz \
+    --microbe "$ref.blast.microbiome.txt" \
+    --sum_out "$tmp/demo.microbiome.sum_by_length_per_genus.txt" \
+    --gt5_out "$tmp/demo.median_l_adj.txt" \
+    --human_median_out "$tmp/demo.human_median_length.tsv"
+  for suffix in human_median_length.tsv microbiome.sum_by_length_per_genus.txt median_l_adj.txt
+  do
+    diff -u "$ref.$suffix" "$tmp/demo.$suffix"
+  done
+  echo "All three summaries match. Outputs in $tmp"
+)
+```
+
+The [reference results](expected/demo) use archived BLAST hits and taxonomy.
+The repository's bit-score selection was checked against those hits and the
+ONT filter and length summaries were rerun for this subset. There are 11 genera.
+Two meet the five-read threshold.
+
+| Genus | Reads | Median length (bp) | Median(L)adj |
+|---|---:|---:|---:|
+| Alistipes | 5 | 2,193 | 0.348012 |
+| Bacteroides | 9 | 3,431 | 0.544474 |
+
+## Run from FASTA with databases
+
+Use the [environment variables](../README.md#running-on-your-own-system) for the
+KrakenUniq databases, BLAST nt and TaxonKit taxonomy. This mode skips both
+host alignment and human statistics generation. Run from the repository root.
+
+```bash
+nextflow run nextflow/main.nf -profile local \
+  --resume_from_fasta true --samples demo \
+  --fasta_dir "$PWD/test/data" --stats_dir "$PWD/test/data" \
+  --outdir "$PWD/results"
+```
+
+Compare the three summaries under `results/demo/` with `test/expected/demo/`.
+A fresh classification can differ with database and taxonomy versions.
+The small input does not reduce the database memory requirements.
+
+---
+
+# Original BAM test (restricted data)
+
+The instructions below apply only to users with separate access to the
+original test BAM. The 63-read input and `verify_baseline.sh` refer to that
+older test. Its baseline files are not bundled. Use the check above for the
+public demo.
 
 A smoke test that exercises all 13 pipeline rules on a small BAM. Run this once
 on a new system, before committing a real sample to the queue.
 
-Contents of this directory:
+Files used by this test:
 
 | File | |
 |---|---|
@@ -90,8 +166,7 @@ CO4_T1.median_l_adj.txt                     the MLA values
 CO4_T1.human_median_length.tsv              host median (MLA denominator)
 ```
 
-Compare against `test/expected/` (see below) to confirm not just that it ran,
-but that it produced the right answer.
+Only use the original BAM baseline if supplied separately.
 
 ---
 
