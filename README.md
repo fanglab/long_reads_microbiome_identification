@@ -2,8 +2,7 @@
 
 A pipeline for detecting genuine microbiome signals in low-biomass tissues using long-read sequencing (ONT/PacBio). Available in both **Nextflow** and **Snakemake** implementations.
 
-> Before submitting any jobs, run `bash check_env.sh -c <your_config.yaml>` to
-> verify you can read every database and tool.
+**[Quick demo without databases](#quick-demo-on-a-laptop)** · [Full installation](#full-workflow-on-linux-hpc) · [Database sources and downloads](#reference-databases-and-downloads)
 
 ## Background
 
@@ -57,58 +56,70 @@ BAM (long-read, aligned to human reference)
 | HPC executor | LSF / SLURM | LSF / SLURM |
 | Parallelism | Automatic via channels | Checkpoint-based |
 
-Both implementations produce identical outputs. (`snakemake_suppl_blast/` still selects the best hit with the earlier E-value/coverage rule; use `snakemake/` or `nextflow/`.)
+Use `snakemake/` or `nextflow/` for the bit-score workflow. The legacy
+`snakemake_suppl_blast/` directory uses the earlier E-value and coverage rule.
 
-## Running on your own system
+## Installation
 
-The pipeline was developed on an LSF cluster with environment modules, but
-neither is required.
+Choose the starting point that matches what you want to test.
 
-**Tools.** Every `module load` is now conditional: if the tool is already on
-`PATH` (container, conda env, system install) nothing is loaded, and if no
-module system exists the call is skipped. A missing tool is reported by name
-before any work starts, rather than failing mid-pipeline. Provide the tools any
-way you like — see `nextflow/environment.yml`, or `env/myenv.explicit.lock.txt`
-for the exact package set used in the paper.
+| Starting point | What runs | External data required |
+|---|---|---|
+| [Quick demo](test/README.md) | Recalculate three summaries from supplied bacterial calls and a host read-length histogram | None |
+| [Demo FASTA](test/data/demo) | Classify 25 reads and calculate summaries | KrakenUniq, BLAST nt and NCBI taxonomy |
+| Host-aligned BAM | Run the full workflow, including a second host filter | Same as FASTA, plus a host minimap2 index |
 
-**Scheduler.** Resource requests are declared with portable `cpus`/`memory`/`time`
-directives; scheduler-specific syntax lives only in the profiles.
+The supplemental KrakenUniq database is enabled by default for classification.
+Disable it if you only have the primary database.
+
+### Quick demo on a laptop
+
+Clone the repository and run the examples from its root.
 
 ```bash
-# Nextflow
-nextflow run main.nf -profile lsf      # LSF
-nextflow run main.nf -profile slurm    # SLURM  — set SLURM_PARTITION / SLURM_ACCOUNT
-nextflow run main.nf -profile local    # single machine
-
-# Snakemake
-bash snakemake/run_snakemake.sh <run_dir>                        # LSF (default)
-bash snakemake/run_snakemake.sh <run_dir> --local --extra "--cores 8"
-bash snakemake/run_snakemake.sh <run_dir> --cluster-cmd 'sbatch -p {cluster.queue} -c {threads} -t {cluster.time}'
+git clone https://github.com/fanglab/long_reads_microbiome_identification.git
+cd long_reads_microbiome_identification
 ```
 
-> **Changed default:** Nextflow used to submit to LSF even with no `-profile`.
-> The executor now comes from the profile, so `-profile lsf` is required on
-> LSF clusters; with no profile Nextflow runs locally.
+The summary check only needs Python and pandas. If you already have them,
+you can go straight to the [test instructions](test/README.md#check-the-summary-calculation-without-databases).
 
-The SLURM profile is **untested** — no SLURM system was available to validate it.
-Treat it as a starting point and check the generated `.command.run`.
+We tested this isolated environment on Apple Silicon with Python 3.10.22,
+pandas 1.3.5 and NumPy 1.21.6.
 
-**Configuration.** Copy `snakemake/config.template.yaml`, fill in the database
-paths, and pass it with `--configfile`. Required values are validated at startup
-and all missing ones are reported together. Database paths can also be given as
-environment variables (`PIPELINE_KRAKEN_DB`, `PIPELINE_KRAKEN_DB_SUPPL`,
-`PIPELINE_BLASTDB`, `PIPELINE_TAXONKIT_DB`, `PIPELINE_T2T_REF`), which take
-precedence; `PIPELINE_ENV_BIN` / `PIPELINE_TOOLS`, if set, are prepended to `PATH`.
+```bash
+conda create -n longread-demo --override-channels -c conda-forge python=3.10 pandas=1.3.5 numpy=1.21.6
+conda activate longread-demo
+```
 
-**Hardware.** KrakenUniq memory-maps the whole database: the primary MicrobialDB
-step requests **180 GB RAM**. This is the main hardware barrier to running the
-pipeline; the supplemental DB step needs 60 GB and everything else ≤30 GB.
+Follow the [database-free check](test/README.md#check-the-summary-calculation-without-databases).
+It compares three generated files with the bundled results. This test uses
+precomputed calls and skips classification. Expect `All three summaries match`
+and two genera with at least five reads each, *Alistipes* and *Bacteroides*.
 
-## Requirements
+### Full workflow on Linux HPC
 
-### Software
+Conda isolates the analysis dependencies from site-provided command-line tools.
+For the software versions used in the study, use the [Linux x86-64 lock file](env/myenv.explicit.lock.txt).
 
-| Tool | Version | Install |
+```bash
+conda create -n longread-microbiome --file env/myenv.explicit.lock.txt
+conda activate longread-microbiome
+```
+
+The [environment YAML](nextflow/environment.yml) lists the main pinned packages.
+Resolving it against current channels may fail. On Apple Silicon, the configured
+channels did not provide KrakenUniq 1.0.4 for `osx-arm64`.
+
+The lock file includes Nextflow 25.04.6 and Snakemake 7.24.0. Choose one
+workflow engine. If you use the smaller YAML instead, install Nextflow
+separately to run the Nextflow workflow. Supply samtools, minimap2, seqkit,
+BLAST+ and TaxonKit on `PATH` through local installations or site modules.
+You can set `PIPELINE_ENV_BIN` and `PIPELINE_TOOLS` to extra tool directories.
+
+#### Full workflow software
+
+| Tool | Study version or minimum | Availability |
 |---|---|---|
 | samtools | ≥1.18 | conda / module |
 | minimap2 | ≥2.24 | conda / module |
@@ -118,175 +129,210 @@ pipeline; the supplemental DB step needs 60 GB and everything else ≤30 GB.
 | taxonkit | 0.14.1 | standalone binary (not in the conda env) |
 | python | **3.7.12** | conda |
 | pandas | **1.3.5** | conda |
-| Nextflow | ≥22.10 | [nextflow.io](https://www.nextflow.io/) |
+| Nextflow | ≥22.10 | Linux lock file or [Nextflow](https://www.nextflow.io/) |
 | Snakemake | 7.24.0 | conda |
 
-> **Pin python and pandas.** The published results were produced with python
-> 3.7.12 / pandas 1.3.5. pandas 2.x changes groupby and median semantics, both of
-> which the MLA metric depends on, so a "newer is fine" environment will silently
-> produce different numbers. Exact versions for all 341 packages are in
-> `env/myenv.explicit.lock.txt`.
+For study reproduction, keep Python 3.7.12 and pandas 1.3.5 pinned. The
+Apple Silicon check above covers only the three bundled summaries.
 
-### Databases
+#### Optional Singularity profile
 
-| Database | Size | Notes |
-|---|---|---|
-| KrakenUniq microbial DB (primary) | 544 GB | See [KrakenUniq docs](https://github.com/fbreitwieser/krakenuniq) |
-| KrakenUniq supplemental DB (viral+fungal) | 130 GB | Optional; build with `db/build_supplemental_db_v2.sh` |
-| NCBI nt (BLAST) | 534 GB (179 volumes, 2024-08-31) | `update_blastdb.pl nt` |
-| T2T CHM13v2 minimap2 index | 7.1 GB (`.mmi`) | 28 GB for the full reference directory |
+The [container recipe](nextflow/pipeline.def) is experimental. It does not pin
+the study package versions. No image is bundled. If you build and validate
+an image, use `-profile lsf,singularity --container_sif /path/to/pipeline.sif`
+with Nextflow. All installation methods require separate reference data for
+classification.
 
-Sizes above are measured from an existing installation, not estimates. Total
-is **~1.2 TB**.
+## Reference databases and downloads
 
-#### Building the supplemental database
+**For new analyses, we recommend downloading the latest NCBI nt database.**
+The study used the **2024-08-31** snapshot (179 volumes). For help obtaining
+that snapshot for reproducibility, please contact the authors. Database
+updates can change taxonomic assignments and downstream summaries. Record
+the build dates of your databases and taxonomy files with each run.
 
-The supplemental database covers viral (all complete genomes) and fungal (complete genome + chromosome, full genome representation) assemblies from NCBI RefSeq — filling coverage gaps in the primary MicrobialDB.
+The [quick demo](#quick-demo-on-a-laptop) needs **no external databases**.
+For classification, check whether your site already hosts the following resources.
+
+| Resource | Source and study version | Size on the study system |
+|---|---|---:|
+| Primary KrakenUniq index | [Langmead Lab public indexes](https://benlangmead.github.io/aws-indexes/k2#krakenuniq), **Microbial2023** (formerly MicrobialDB, 2023-08-08) | 544 GB |
+| BLAST nt | [NCBI BLAST databases](https://blast.ncbi.nlm.nih.gov/doc/blast-help/downloadblastdata.html), 2024-08-31 | 534 GB |
+| TaxonKit taxonomy | [NCBI taxonomy dump](https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz) | — |
+| Supplemental KrakenUniq index | [NCBI RefSeq](https://www.ncbi.nlm.nih.gov/refseq/) viral and fungal assemblies, built with the [project script](db/build_supplemental_db_v2.sh) | 130 GB |
+| Human reference for BAM input | [T2T-CHM13v2.0](https://github.com/marbl/CHM13), minimap2 index | 7.1 GB for the index, 28 GB for the reference directory |
+
+### NCBI nt and taxonomy
+
+For a new analysis, use the [BLAST+ downloader](https://www.ncbi.nlm.nih.gov/sites/books/NBK569850/?report=reader)
+in a dedicated directory with sufficient space. The command retrieves the
+current nt release. Replace `/data/blast/current` with a writable path.
+Keep any older snapshot in a separate directory.
 
 ```bash
-# Edit paths at the top of the script, then submit to LSF:
-bsub < db/build_supplemental_db_v2.sh
+(
+  set -e
+  mkdir -p /data/blast/current
+  cd /data/blast/current
+  update_blastdb.pl --decompress nt
+  blastdbcmd -db "$PWD/nt" -info
+)
 ```
 
-The script uses `krakenuniq-download` for automatic assembly filtering and builds the database with `krakenuniq-build`. Estimated build time: 2–4 hours on 8 threads.
+Use the database **prefix** ending in `/nt` for `PIPELINE_BLASTDB`.
+Separately, extract the [taxonomy archive](https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz)
+as described in the [TaxonKit setup guide](https://bioinf.shenwei.me/taxonkit/).
+The taxonomy directory must contain `nodes.dmp`, `names.dmp`, `merged.dmp` and
+`delnodes.dmp`.
 
-## Installation
+### KrakenUniq indexes
 
-### Option 1: Conda (recommended for HPC)
+In the [KrakenUniq section of the public catalog](https://benlangmead.github.io/aws-indexes/k2#krakenuniq),
+find **Microbial2023** to match the study. Download both `database.kdb` and
+the companion archive from that row. Extract the archive in the directory
+containing `database.kdb`. The Kraken 2 indexes on the same page use a different format.
+
+The supplemental index is enabled by default. See the [database notes](db/supplemental_database.md)
+and [build script](db/build_supplemental_db_v2.sh) for its RefSeq sources.
+The script requires `SUPDB` to point to an empty output directory and assumes
+a Conda environment called `myenv`. Adapt the activation line to your site.
+To use only the primary index, set `--use_suppl_db false` in Nextflow or
+`use_suppl_db: false` in the Snakemake configuration.
+
+### Host reference and hardware
+
+For human BAM input, obtain [T2T-CHM13v2.0](https://github.com/marbl/CHM13)
+and prepare a minimap2 `.mmi` index for the second host filter. Nextflow's
+FASTA resume mode skips this step and uses the supplied host length statistics.
+
+The study installation used about **1.2 TB** of references. Current sizes may
+differ. The Nextflow and LSF configurations request **180 GB RAM** for the
+primary KrakenUniq job and **60 GB** for the supplemental job. Even the
+25-read FASTA uses the full databases.
+
+## Running on your own system
+
+Run workflow commands from the repository root. Replace the example paths
+below with absolute paths on your system. Both workflows read these variables.
 
 ```bash
-conda env create -f nextflow/environment.yml
-conda activate longread-microbiome
+export PIPELINE_KRAKEN_DB=/data/krakenuniq/Microbial2023
+export PIPELINE_BLASTDB=/data/blast/current/nt
+export PIPELINE_TAXONKIT_DB=/data/taxonomy
+export TAXONKIT_DB="$PIPELINE_TAXONKIT_DB"
+export PIPELINE_KRAKEN_DB_SUPPL=/data/krakenuniq/supplemental  # if enabled
+export PIPELINE_T2T_REF=/data/reference/chm13v2.0.mmi          # BAM input
 ```
 
-Then load remaining tools via environment modules:
+Set both taxonomy variables because some annotation steps rely on TaxonKit's
+default lookup. For Snakemake, you can also fill in a copy of the
+[configuration template](snakemake/config.template.yaml). The `PIPELINE_*`
+database variables take precedence over the YAML settings.
+
+For BAM runs with both indexes enabled, check tool and database access first.
+
 ```bash
-module load samtools
-module load minimap2
-module load seqkit
-module load blast
+bash check_env.sh -c snakemake/config.yaml
 ```
 
-### Option 2: Singularity (most portable)
-
-Build the container (requires internet access):
-```bash
-singularity build --remote nextflow/pipeline.sif nextflow/pipeline.def
-```
-
-All tools are bundled — no additional installs needed.
-
----
+The checker also tests the host index, supplemental index and Snakemake even
+when your selected mode skips them. It does not check Nextflow itself.
+For the database-free demo, go directly to the [summary check](test/README.md#check-the-summary-calculation-without-databases).
 
 ## Nextflow Usage
 
+With the paths above set, choose one of the following starting points.
+Nextflow runs locally by default. Use `-profile lsf` on LSF. The
+`-profile slurm` configuration is untested. Set `SLURM_PARTITION` and
+`SLURM_ACCOUNT` as needed and inspect the generated job scripts.
+
+### Classify the demo FASTA
+
+This runs classification and downstream processing. Compare the outputs in
+`results/demo/` with the [reference summaries](test/expected/demo). For
+your own data, use the same directory layout and adjust `--samples`.
+
 ```bash
-cd nextflow/
-
-# LSF cluster with Singularity (recommended)
-nextflow run main.nf \
-    -profile lsf,singularity \
-    --bam_dir /path/to/bams \
-    --kraken_db /path/to/krakenuniq_db \
-    --blastdb /path/to/nt \
-    --t2t_ref /path/to/chm13v2.0.mmi
-
-# LSF cluster with conda/modules
-nextflow run main.nf \
-    -profile lsf \
-    --bam_dir /path/to/bams \
-    --kraken_db /path/to/krakenuniq_db \
-    --blastdb /path/to/nt \
-    --t2t_ref /path/to/chm13v2.0.mmi
-
-# Specify samples explicitly
-nextflow run main.nf -profile lsf \
-    --bam_dir /path/to/bams \
-    --samples sample1,sample2,sample3
-
-# Resume after failure
-nextflow run main.nf -profile lsf --bam_dir /path/to/bams -resume
+nextflow run nextflow/main.nf -profile local \
+  --resume_from_fasta true --samples demo \
+  --fasta_dir "$PWD/test/data" --stats_dir "$PWD/test/data" \
+  --outdir "$PWD/results"
 ```
+
+### Start from host-aligned BAMs
+
+Organize inputs as `/path/to/bams/SAMPLE/SAMPLE.bam`. Retain unmapped reads
+in the BAM. The example below runs both KrakenUniq indexes on LSF.
+
+```bash
+nextflow run nextflow/main.nf -profile lsf --bam_dir /path/to/bams
+```
+
+Append `--samples sample1,sample2` to select samples, `--use_suppl_db false`
+to run only the primary database, or `-resume` to reuse cached results.
 
 ### Nextflow Parameters
 
 | Parameter | Description | Default |
 |---|---|---|
-| `--bam_dir` | Directory containing input BAM files | `.` |
-| `--samples` | Comma-separated sample list | auto-discover `*.bam` |
+| `--bam_dir` | Root containing `SAMPLE/SAMPLE.bam` | `.` |
+| `--samples` | Comma-separated sample list | auto-discover `*/*.bam` |
 | `--resume_from_fasta` | Start from existing per-sample `*.after_t2t.unmapped.fasta.gz` and mapped-human stats files | `false` |
 | `--fasta_dir` | Directory containing `SAMPLE/SAMPLE.after_t2t.unmapped.fasta.gz` for FASTA-resume mode | `.` |
 | `--stats_dir` | Directory containing `SAMPLE/SAMPLE.bam.mapped_human_reads_only.stats.txt.gz` for FASTA-resume mode | `.` |
 | `--kraken_db` | Path to primary KrakenUniq database | required |
 | `--kraken_db_suppl` | Path to supplemental KrakenUniq database | required if `use_suppl_db=true` |
 | `--use_suppl_db` | Run supplemental DB and merge results | `true` |
-| `--blastdb` | Path to NCBI nt BLAST database | required |
-| `--t2t_ref` | Path to T2T CHM13v2 minimap2 index | required |
+| `--blastdb` | NCBI nt BLAST database prefix | required |
+| `--taxonkit_data_dir` | Extracted NCBI taxonomy directory | required |
+| `--t2t_ref` | Path to T2T CHM13v2 minimap2 index | required for BAM input |
 | `--outdir` | Output directory | `results/` |
 | `--scratch_dir` | Scratch space for BLAST temp files | `/tmp` |
 | `--blast_split_nseq` | Reads per BLAST chunk | `5000` |
 
-To skip the supplemental DB:
-```bash
-nextflow run main.nf -profile lsf --use_suppl_db false ...
-```
-
-To resume from existing unmapped FASTA files:
-```bash
-nextflow run main.nf -profile lsf \
-    --resume_from_fasta true \
-    --fasta_dir /path/to/sample_dirs \
-    --stats_dir /path/to/sample_dirs \
-    --outdir results \
-    -resume
-```
-
----
-
 ## Snakemake Usage
 
+Use a writable run directory containing `SAMPLE/SAMPLE.bam` for each sample.
+The launcher uses [config.yaml](snakemake/config.yaml) and writes outputs
+under each sample directory. With the database variables set above, start
+with a dry run and then choose one execution mode.
+
 ```bash
-cd snakemake/
+run_dir=/path/to/run_dir
+bash snakemake/run_snakemake.sh "$run_dir" --local -n --extra "--cores 8"
 
-# Edit config.yaml to set database paths and samples
-# Then run on LSF:
-snakemake --snakefile snakefile \
-    --cluster "bsub -P {config[lsf][project]} -q {config[lsf][queue_default]} -n {threads} -R span[hosts=1] -R rusage[mem={resources.mem_mb}]" \
-    --jobs 200 \
-    --configfile config.yaml
+# Local
+bash snakemake/run_snakemake.sh "$run_dir" --local --extra "--cores 8"
 
-# Resume after failure
-snakemake --snakefile snakefile --rerun-incomplete --configfile config.yaml
+# LSF
+bash snakemake/run_snakemake.sh "$run_dir" -A your_account -j 20
 ```
+
+For other schedulers, see `--cluster-cmd` in the [launcher](snakemake/run_snakemake.sh).
+Rerun the same command after a failure to resume incomplete jobs.
 
 ### Snakemake Configuration (`config.yaml`)
 
 ```yaml
-samples: []                  # leave empty to auto-discover *.bam
+samples: []                  # leave empty to auto-discover */*.bam
 
 scriptsdir: "scripts"
 kraken_db: "/path/to/krakenuniq_db"
 kraken_db_suppl: "/path/to/supplemental_db"  # required if use_suppl_db: true
 use_suppl_db: true           # set false to skip supplemental DB
 blastdb: "/path/to/nt"
+taxonkit_data_dir: "/path/to/taxonomy"
 t2t_ref: "/path/to/chm13v2.0.mmi"
 
 threads:
   unmapped_analysis: 10
-  krakenuniq: 4
+  krakenuniq: 2
   megablast: 16
 
 resources:
   krakenuniq_mem_mb: 180000
   megablast_mem_mb: 30000
 ```
-
-To skip the supplemental DB via CLI:
-```bash
-snakemake --snakefile snakefile --config use_suppl_db=false ...
-```
-
----
 
 ## Output
 
@@ -304,6 +350,7 @@ Per sample:
 | `<sample>.blast.ont_adapter_filtered_out.txt` | Calls removed by the ONT construct-dominance rule |
 | `<sample>.blast.microbiome.txt` | Final BLAST-validated microbial hits used downstream |
 | `<sample>.microbiome.sum_by_length_per_genus.txt` | Genus-level abundance |
+| `<sample>.human_median_length.tsv` | Median host read length in bp |
 | `<sample>.median_l_adj.txt` | Fragment length-adjusted microbiome metric |
 
 ## Repository Structure
@@ -312,6 +359,10 @@ Per sample:
 long_reads_microbiome_identification/
 ├── README.md
 ├── check_env.sh                      # preflight: is every DB/tool readable by you?
+├── test/
+│   ├── README.md                     # quick summary check and FASTA demo
+│   ├── data/demo/                    # bacterial FASTA and host length histogram
+│   └── expected/demo/                # reference calls and summaries
 ├── lib/
 │   └── hpc_modules.sh                # conditional `module load` (no-op off Lmod)
 ├── env/
