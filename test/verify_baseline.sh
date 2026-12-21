@@ -14,15 +14,12 @@
 # are read as <run_dir>/<sample>/<sample>.<suffix> and compared with
 # test/expected/<sample>/<sample>.<suffix>.
 #
-# Every output that has a baseline file is checked. Summary tables are compared
-# exactly. blast.microbiome.txt is compared after sorting, because its row order
-# follows the BLAST chunk order. Outputs without a baseline file are listed as
-# skipped. If test/expected/<sample>/record_counts.tsv exists (columns: file,
-# expected count), record counts are checked as well.
+# The public demo requires the three summary baselines and the bacterial calls.
+# Compare summaries exactly and sort calls to ignore BLAST chunk order.
+# Other checks run when their reference files are available.
 #
 # The demo baseline uses archived BLAST hits and taxonomy (NCBI nt 2024-08-31,
-# KrakenUniq MicrobialDB 2023-08-08). Different database versions WILL produce
-# different results -- that is expected, not a regression.
+# KrakenUniq MicrobialDB 2023-08-08). Database updates may change results.
 ###############################################################################
 set -uo pipefail
 
@@ -48,17 +45,21 @@ echo "run      : $DIR"
 echo "baseline : $EXPECTED"
 echo
 
-# suffix  comparison (exact | sorted)
-CHECKS="median_l_adj.txt                        exact
-human_median_length.tsv                 exact
-microbiome.sum_by_length_per_genus.txt  exact
-blast.microbiome.txt                    sorted
-blast.ont_adapter_filter.audit.tsv      exact
-blast.ont_adapter_filtered_out.txt      sorted"
+# suffix, comparison, requirement for the public demo
+CHECKS="median_l_adj.txt                        exact   required
+human_median_length.tsv                 exact   required
+microbiome.sum_by_length_per_genus.txt  exact   required
+blast.microbiome.txt                    sorted  required
+blast.ont_adapter_filter.audit.tsv      exact   optional
+blast.ont_adapter_filtered_out.txt      sorted  optional"
 
 echo "Outputs"
-while read -r f mode; do
+while read -r f mode requirement; do
     got="$DIR/$SAMPLE.$f"; want="$EXPECTED/$SAMPLE.$f"
+    if [[ "$SAMPLE" == demo && "$requirement" == required && ( ! -f "$want" || ! -s "$want" ) ]]; then
+        bad "$f: required baseline missing or empty: $want"
+        continue
+    fi
     if [[ ! -f "$want" ]]; then skip "$f: no baseline file"; continue; fi
     if [[ ! -f "$got" ]]; then bad "$f: not produced by the run"; continue; fi
     if [[ "$mode" == sorted ]]; then
@@ -73,19 +74,31 @@ while read -r f mode; do
     fi
 done <<< "$CHECKS"
 
+count_records() {
+    local path="$1" fasta=0
+    case "${path%.gz}" in
+        *.fa|*.fna|*.fasta) fasta=1 ;;
+    esac
+    # Read the entire stream. With pipefail, a bad gzip trailer fails the
+    # check even when awk has already counted all the expected records.
+    case "$path" in
+        *.gz) gzip -dc < "$path" ;;
+        *)    cat < "$path" ;;
+    esac | awk -v fasta="$fasta" '!fasta || /^>/ {n++} END {print n+0}'
+}
+
 COUNTS="$EXPECTED/record_counts.tsv"
 if [[ -f "$COUNTS" ]]; then
     echo
     echo "Record counts"
-    while IFS=$'\t' read -r name want; do
+    while IFS=$'\t' read -r name want || [[ -n "$name" ]]; do
         [[ "$name" == "file" || -z "$name" ]] && continue
         f="$DIR/$name"
         if [[ ! -f "$f" ]]; then bad "$name: missing"; continue; fi
-        case "$name" in
-            *.gz)    got=$(gzip -dc "$f" | grep -c '^>') ;;
-            *.fasta) got=$(grep -c '^>' "$f") ;;
-            *)       got=$(wc -l < "$f" | tr -d "[:space:]") ;;
-        esac
+        if ! got=$(count_records "$f"); then
+            bad "$name: could not count records. Check file access and gzip integrity."
+            continue
+        fi
         [[ "$got" == "$want" ]] && ok "$name: $got" || bad "$name: got $got, expected $want"
     done < "$COUNTS"
 fi
@@ -99,12 +112,9 @@ fi
 if [[ "$FAIL" -gt 0 ]]; then
     cat >&2 <<'EOM'
 
-Differences are not automatically a bug. Check these first:
-  * Database versions. NCBI nt grows and its taxonomy changes; the baseline used
-    the 2024-08-31 release. A different nt will change assignments legitimately.
-  * filter_ont_adapters. The baseline has it enabled (the default). Disabling
-    it can keep extra reads in blast.microbiome.txt.
-If neither explains it, the pipeline has changed behaviour -- investigate.
+Check the failed files above first. For differences in classification,
+compare database versions and filter_ont_adapters settings. The demo used
+NCBI nt from 2024-08-31 with the adapter filter enabled.
 EOM
     exit 1
 fi

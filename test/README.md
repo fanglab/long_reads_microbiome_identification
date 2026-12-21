@@ -68,5 +68,17 @@ Compare the outputs under `results/demo/` with `test/expected/demo/`:
 bash test/verify_baseline.sh results/demo
 ```
 
-It checks the three summaries and `demo.blast.microbiome.txt`. A fresh classification can differ with database and taxonomy versions.
+The verifier requires the three summaries and `demo.blast.microbiome.txt` in
+both directories. It compares the summaries exactly and ignores row order
+in the bacterial calls. Each of the four demo reference files must be nonempty.
+The two optional ONT reports have no bundled reference, so a matching run
+prints `passed 4, failed 0, skipped 2`.
+
+For optional record counts, place a tab-separated `record_counts.tsv` in
+`test/expected/demo/` with columns `file` and `count`. Use filenames relative
+to the run directory. The verifier counts headers in `.fa`, `.fna` and
+`.fasta` files and lines in other text files. It supports gzip compression
+for both and fails if a listed file cannot be read or decompressed.
+
+A fresh classification can differ with database and taxonomy versions.
 The small input does not reduce the database memory requirements.
